@@ -28,6 +28,21 @@ def safe_path(value):
     path = Path(value)
     return bool(value) and not path.is_absolute() and ".." not in path.parts
 
+def check_trial_grid(records, group_fields, label):
+    """Each group must hold trials 0-19 once, with seed 1001 + 1000 * trial."""
+    trials = {}
+    for r in records:
+        group = key(r, group_fields)
+        trial = int(r["trial_index"])
+        check(int(r["trial_seed"]) == 1001 + 1000 * trial,
+              label + " trial seed")
+        check(trial not in trials.setdefault(group, set()),
+              label + " duplicate trial")
+        trials[group].add(trial)
+    check(all(t == set(range(20)) for t in trials.values()),
+          label + " trials 0-19 per group")
+    return len(trials)
+
 print("===== GITHUB-11C: PUBLIC DATA VERIFICATION =====")
 
 source = ROOT / "src/frozen/app.py"
@@ -35,6 +50,18 @@ check(source.is_file(), "Frozen source missing")
 check(sha256(source.read_bytes()).hexdigest() == EXPECTED,
       "Frozen source identity")
 print("PASS | Frozen FIX-19 simulator")
+
+# Every released file listed in the derivation inventory, including the
+# ablation, sensitivity, timing and input files, must match its hash.
+inventory = rows("verification/public_file_derivations.csv")
+check(len(inventory) == 55, "Derivation inventory size")
+for entry in inventory:
+    check(safe_path(entry["file"]), "Unsafe inventory path")
+    path = ROOT / entry["file"]
+    check(path.is_file(), "Missing released file: " + entry["file"])
+    check(sha256(path.read_bytes()).hexdigest() == entry["public_sha256"],
+          "Released file checksum: " + entry["file"])
+print("PASS | 55 released files match verification/public_file_derivations.csv")
 
 primary = rows("data/primary/run_level_640.csv")
 pm = rows("config/primary/campaign_640_manifest.csv")
@@ -101,6 +128,8 @@ for identity, row in runmap.items():
 check(len(algorithms) == 8, "Algorithm count")
 check(all(counts[s] == 160 for s in SCENARIOS),
       "Primary scenario balance")
+check(check_trial_grid(primary, ("scenario", "algorithm"), "Primary") == 32,
+      "Primary scenario-algorithm cells")
 
 check(sum(int(r["requests"]) for r in primary) == 44800,
       "Primary generated requests")
@@ -132,7 +161,7 @@ check(set(s5map) == set(s5manifest) == set(s5index),
 for identity, row in s5map.items():
     archive = s5index[identity]
 
-    check(float(row["initial_soc_percent"]) == 25.0,
+    check(abs(float(row["initial_soc_percent"]) - 25.0) < 1e-9,
           "S5 initial SOC")
 
     check(int(row["completed"]) + int(row["uncompleted"])
@@ -166,6 +195,8 @@ for identity, row in s5map.items():
 
 check({r["algorithm"] for r in s5} == algorithms,
       "Algorithm sets differ")
+check(check_trial_grid(s5, ("algorithm",), "S5") == 8,
+      "S5 algorithm cells")
 
 check(sum(int(r["completed"]) for r in s5) == 14982,
       "S5 completions")

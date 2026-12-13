@@ -36,6 +36,18 @@ original archive indexes.
 
 See `docs/PUBLIC_RELEASE_NOTES.md`.
 
+Quick checks, from the repository root (standard library only):
+
+    python3 scripts/verify_public_results.py
+    python3 analysis/recheck_from_release.py
+
+To rerun one simulation with the exact campaign settings and
+compare it with the released row, see section 1b of
+`docs/REPRODUCE.md` (`scripts/run_frozen_case.py`).
+
+Section 9 of `docs/REPRODUCE.md` lists model and metric
+properties that limit how the results can be interpreted.
+
 The complete raw simulation archives and original compact
 evidence ZIP files are not included in this repository.
 
